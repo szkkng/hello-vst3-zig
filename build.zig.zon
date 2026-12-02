@@ -1,0 +1,24 @@
+.{
+    .name = .hello_vst3_zig,
+    .version = "0.0.0",
+    .fingerprint = 0xeb1e7cfec497e92d, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.18.0-dev.1005+75d48dfff",
+    .dependencies = .{
+        .translate_c = .{
+            .url = "git+https://codeberg.org/ziglang/translate-c#3dd1d5ea3ac6d1d39ca1f97e524d9144a3d982c9",
+            .hash = "translate_c-0.1.0-dev-Q_BUWltmBwBLJ6QU2V5RjEPV-mQbtNsdki0VrSZv-6OD",
+        },
+        .vst3_c_api = .{
+            .url = "git+https://github.com/steinbergmedia/vst3_c_api#93a116f7c6c52a317ec3aaee9b13789068b5234e",
+            .hash = "N-V-__8AAEHCAwAxYjXA-vPZ7iVZWZBVcSgvsw9_Ej1KeS0v",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "res",
+        "src",
+        "LICENSE",
+        "README.md",
+    },
+}
