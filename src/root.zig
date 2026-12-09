@@ -1,6 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
-const c = @import("vst3");
+const vst3 = @import("vst3_zig");
 
 comptime {
     switch (builtin.os.tag) {
@@ -11,30 +11,19 @@ comptime {
     }
 }
 
-const plugin_api: std.lang.CallingConvention = if (builtin.os.tag == .windows) .winapi else .c;
+const plugin_api = vst3.plugin_api;
 
-export fn GetPluginFactory() callconv(plugin_api) *c.Steinberg_IPluginFactory {
+export fn GetPluginFactory() callconv(plugin_api) *vst3.IPluginFactory {
     return @ptrCast(&factory.interface);
 }
 
 const factory = struct {
     const vendor = "Kengo";
     const class_name = "Hello Gain";
-    const class_category = "Audio Module Class";
+    const gain_cid = vst3.inlineUid(0x53e3448f, 0x16d74e86, 0x942ae289, 0x5671cf7b);
+    var interface: vst3.IPluginFactory2 = .{ .vtable = &vtable };
 
-    const gain_cid: c.Steinberg_TUID = blk: {
-        const field_endian: std.lang.Endian = if (c.SMTG_COM_COMPATIBLE != 0) .little else .big;
-        var bytes: [16]u8 = undefined;
-        std.mem.writeInt(u32, bytes[0..4], 0x53e3448f, field_endian);
-        std.mem.writeInt(u16, bytes[4..6], 0x16d7, field_endian);
-        std.mem.writeInt(u16, bytes[6..8], 0x4e86, field_endian);
-        std.mem.writeInt(u64, bytes[8..16], 0x942ae2895671cf7b, .big);
-        break :blk @bitCast(bytes);
-    };
-
-    var interface: c.Steinberg_IPluginFactory2 = .{ .lpVtbl = &vtable };
-
-    var vtable: c.Steinberg_IPluginFactory2Vtbl = .{
+    const vtable: vst3.IPluginFactory2.VTable = .{
         .queryInterface = queryInterface,
         .addRef = addRef,
         .release = release,
@@ -48,93 +37,93 @@ const factory = struct {
     };
 
     fn queryInterface(
-        thisInterface: ?*anyopaque,
-        iid: [*c]const c_char,
-        obj: [*c]?*anyopaque,
-    ) callconv(plugin_api) c.Steinberg_tresult {
+        this_interface: *anyopaque,
+        iid: *const vst3.TUID,
+        obj: *?*anyopaque,
+    ) callconv(plugin_api) vst3.TResult {
         obj.* = null;
 
-        if (!matches(iid, &c.Steinberg_FUnknown_iid) and
-            !matches(iid, &c.Steinberg_IPluginFactory_iid) and
-            !matches(iid, &c.Steinberg_IPluginFactory2_iid)) return c.Steinberg_kNoInterface;
+        if (!matches(iid, &vst3.FUnknown.iid) and
+            !matches(iid, &vst3.IPluginFactory.iid) and
+            !matches(iid, &vst3.IPluginFactory2.iid)) return .no_interface;
 
-        obj.* = thisInterface;
-        _ = addRef(thisInterface);
-        return c.Steinberg_kResultOk;
+        obj.* = this_interface;
+        _ = addRef(this_interface);
+        return .result_ok;
     }
 
     // Match the SDK's static factory (pluginfactory_constexpr.h), where NonDestroyable returns 1000.
-    fn addRef(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_uint32 {
-        _ = thisInterface;
+    fn addRef(this_interface: *anyopaque) callconv(plugin_api) u32 {
+        _ = this_interface;
         return 1000;
     }
 
-    fn release(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_uint32 {
-        _ = thisInterface;
+    fn release(this_interface: *anyopaque) callconv(plugin_api) u32 {
+        _ = this_interface;
         return 1000;
     }
 
-    fn getFactoryInfo(thisInterface: ?*anyopaque, info: [*c]c.Steinberg_PFactoryInfo) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn getFactoryInfo(this_interface: *anyopaque, info: *vst3.PFactoryInfo) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
 
-        info.* = std.mem.zeroes(c.Steinberg_PFactoryInfo);
-        copyAsciiZ(&info.*.vendor, vendor);
-        info.*.flags = c.Steinberg_PFactoryInfo_FactoryFlags_kUnicode;
-        return c.Steinberg_kResultOk;
+        info.* = std.mem.zeroes(vst3.PFactoryInfo);
+        copyAsciiZ(&info.vendor, vendor);
+        info.flags = vst3.default_factory_flags;
+        return .result_ok;
     }
 
-    fn countClasses(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_int32 {
-        _ = thisInterface;
+    fn countClasses(this_interface: *anyopaque) callconv(plugin_api) i32 {
+        _ = this_interface;
         return 1;
     }
 
     fn getClassInfo(
-        thisInterface: ?*anyopaque,
-        index: c.Steinberg_int32,
-        info: [*c]c.Steinberg_PClassInfo,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        if (index != 0) return c.Steinberg_kInvalidArgument;
+        this_interface: *anyopaque,
+        index: i32,
+        info: *vst3.PClassInfo,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        if (index != 0) return .invalid_argument;
 
-        info.* = std.mem.zeroes(c.Steinberg_PClassInfo);
-        info.*.cid = gain_cid;
-        info.*.cardinality = c.Steinberg_PClassInfo_ClassCardinality_kManyInstances;
-        copyAsciiZ(&info.*.category, class_category);
-        copyAsciiZ(&info.*.name, class_name);
-        return c.Steinberg_kResultOk;
+        info.* = std.mem.zeroes(vst3.PClassInfo);
+        info.cid = gain_cid;
+        info.cardinality = .many_instances;
+        copyAsciiZ(&info.category, vst3.audio_effect_class);
+        copyAsciiZ(&info.name, class_name);
+        return .result_ok;
     }
 
     fn getClassInfo2(
-        thisInterface: ?*anyopaque,
-        index: c.Steinberg_int32,
-        info: [*c]c.Steinberg_PClassInfo2,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        if (index != 0) return c.Steinberg_kInvalidArgument;
+        this_interface: *anyopaque,
+        index: i32,
+        info: *vst3.PClassInfo2,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        if (index != 0) return .invalid_argument;
 
-        info.* = std.mem.zeroes(c.Steinberg_PClassInfo2);
-        info.*.cid = gain_cid;
-        info.*.cardinality = c.Steinberg_PClassInfo_ClassCardinality_kManyInstances;
-        copyAsciiZ(&info.*.category, class_category);
-        copyAsciiZ(&info.*.name, class_name);
-        copyAsciiZ(&info.*.subCategories, "Fx");
-        copyAsciiZ(&info.*.vendor, vendor);
-        copyAsciiZ(&info.*.version, "1.0.0");
-        copyAsciiZ(&info.*.sdkVersion, @ptrCast(std.mem.span(c.Steinberg_Vst_SDKVersionString)));
-        return c.Steinberg_kResultOk;
+        info.* = std.mem.zeroes(vst3.PClassInfo2);
+        info.cid = gain_cid;
+        info.cardinality = .many_instances;
+        copyAsciiZ(&info.category, vst3.audio_effect_class);
+        copyAsciiZ(&info.name, class_name);
+        copyAsciiZ(&info.sub_categories, vst3.plug_type.fx);
+        copyAsciiZ(&info.vendor, vendor);
+        copyAsciiZ(&info.version, "1.0.0");
+        copyAsciiZ(&info.sdk_version, vst3.sdk_version.string);
+        return .result_ok;
     }
 
     fn createInstance(
-        thisInterface: ?*anyopaque,
-        cid: c.Steinberg_FIDString,
-        iid: c.Steinberg_FIDString,
-        obj: [*c]?*anyopaque,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+        this_interface: *anyopaque,
+        cid: *const vst3.TUID,
+        iid: *const vst3.TUID,
+        obj: *?*anyopaque,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         obj.* = null;
-        if (!matches(cid, &gain_cid)) return c.Steinberg_kNoInterface;
+        if (!matches(cid, &gain_cid)) return .no_interface;
 
-        const gain = std.heap.page_allocator.create(Gain) catch return c.Steinberg_kOutOfMemory;
+        const gain = std.heap.page_allocator.create(Gain) catch return .out_of_memory;
         gain.* = .{};
         defer _ = component.f_unknown.release(&gain.component);
         return component.f_unknown.queryInterface(&gain.component, iid, obj);
@@ -142,7 +131,7 @@ const factory = struct {
 };
 
 const gain_parameter = struct {
-    const id: c.Steinberg_Vst_ParamID = 102;
+    const id: vst3.ParamID = 102;
     const min_db: f64 = -60.0;
     const max_db: f64 = 12.0;
     const unit = "dB";
@@ -162,57 +151,56 @@ const gain_parameter = struct {
 };
 
 const Gain = struct {
-    component: c.Steinberg_Vst_IComponent = .{ .lpVtbl = &component.vtable },
-    processor: c.Steinberg_Vst_IAudioProcessor = .{ .lpVtbl = &processor.vtable },
-    controller: c.Steinberg_Vst_IEditController = .{ .lpVtbl = &controller.vtable },
-    process_context_requirements: c.Steinberg_Vst_IProcessContextRequirements = .{ .lpVtbl = &process_context_requirements.vtable },
+    component: vst3.IComponent = .{ .vtable = &component.vtable },
+    processor: vst3.IAudioProcessor = .{ .vtable = &processor.vtable },
+    controller: vst3.IEditController = .{ .vtable = &controller.vtable },
+    process_context_requirements: vst3.IProcessContextRequirements = .{ .vtable = &process_context_requirements.vtable },
 
     applied: std.atomic.Value(f64) = .init(gain_parameter.default_normalized),
     displayed: f64 = gain_parameter.default_normalized,
     refs: std.atomic.Value(u32) = .init(1),
 
-    fn supportsBus(media_type: c.Steinberg_Vst_MediaType, dir: c.Steinberg_Vst_BusDirection) bool {
-        return media_type == c.Steinberg_Vst_MediaTypes_kAudio and
-            (dir == c.Steinberg_Vst_BusDirections_kInput or dir == c.Steinberg_Vst_BusDirections_kOutput);
+    fn supportsBus(media_type: vst3.MediaType, dir: vst3.BusDirection) bool {
+        return media_type == .audio and (dir == .input or dir == .output);
     }
 
     fn FUnknownImpl(comptime field: []const u8) type {
         return struct {
-            fn owner(thisInterface: ?*anyopaque) *Gain {
-                const iface: *@FieldType(Gain, field) = @ptrCast(@alignCast(thisInterface.?));
+            fn owner(this_interface: *anyopaque) *Gain {
+                const iface: *@FieldType(Gain, field) = @ptrCast(@alignCast(this_interface));
                 return @alignCast(@fieldParentPtr(field, iface));
             }
 
             fn queryInterface(
-                thisInterface: ?*anyopaque,
-                iid: [*c]const c_char,
-                obj: [*c]?*anyopaque,
-            ) callconv(plugin_api) c.Steinberg_tresult {
-                const gain = owner(thisInterface);
-                obj.* = if (matches(iid, &c.Steinberg_FUnknown_iid) or
-                    matches(iid, &c.Steinberg_IPluginBase_iid) or
-                    matches(iid, &c.Steinberg_Vst_IComponent_iid))
+                this_interface: *anyopaque,
+                iid: *const vst3.TUID,
+                obj: *?*anyopaque,
+            ) callconv(plugin_api) vst3.TResult {
+                const gain = owner(this_interface);
+                obj.* = if (matches(iid, &vst3.FUnknown.iid) or
+                    matches(iid, &vst3.IPluginBase.iid) or
+                    matches(iid, &vst3.IComponent.iid))
                     &gain.component
-                else if (matches(iid, &c.Steinberg_Vst_IAudioProcessor_iid))
+                else if (matches(iid, &vst3.IAudioProcessor.iid))
                     &gain.processor
-                else if (matches(iid, &c.Steinberg_Vst_IEditController_iid))
+                else if (matches(iid, &vst3.IEditController.iid))
                     &gain.controller
-                else if (matches(iid, &c.Steinberg_Vst_IProcessContextRequirements_iid))
+                else if (matches(iid, &vst3.IProcessContextRequirements.iid))
                     &gain.process_context_requirements
                 else
                     null;
-                if (obj.* == null) return c.Steinberg_kNoInterface;
+                if (obj.* == null) return .no_interface;
 
-                _ = addRef(thisInterface);
-                return c.Steinberg_kResultOk;
+                _ = addRef(this_interface);
+                return .result_ok;
             }
 
-            fn addRef(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_uint32 {
-                return owner(thisInterface).refs.fetchAdd(1, .monotonic) + 1;
+            fn addRef(this_interface: *anyopaque) callconv(plugin_api) u32 {
+                return owner(this_interface).refs.fetchAdd(1, .monotonic) + 1;
             }
 
-            fn release(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_uint32 {
-                const gain = owner(thisInterface);
+            fn release(this_interface: *anyopaque) callconv(plugin_api) u32 {
+                const gain = owner(this_interface);
                 const remaining = gain.refs.fetchSub(1, .acq_rel) - 1;
                 if (remaining == 0) std.heap.page_allocator.destroy(gain);
                 return remaining;
@@ -222,22 +210,22 @@ const Gain = struct {
 };
 
 const plugin_base = struct {
-    fn initialize(thisInterface: ?*anyopaque, context: [*c]c.Steinberg_FUnknown) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn initialize(this_interface: *anyopaque, context: *vst3.FUnknown) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = context;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
-    fn terminate(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        return c.Steinberg_kResultOk;
+    fn terminate(this_interface: *anyopaque) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        return .result_ok;
     }
 };
 
 const component = struct {
     const f_unknown = Gain.FUnknownImpl("component");
 
-    var vtable: c.Steinberg_Vst_IComponentVtbl = .{
+    const vtable: vst3.IComponent.VTable = .{
         .queryInterface = f_unknown.queryInterface,
         .addRef = f_unknown.addRef,
         .release = f_unknown.release,
@@ -256,102 +244,104 @@ const component = struct {
         .getState = getState,
     };
 
-    fn getControllerClassId(thisInterface: ?*anyopaque, classId: [*c]c_char) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        _ = classId;
-        return c.Steinberg_kNotImplemented;
+    fn getControllerClassId(this_interface: *anyopaque, class_id: *vst3.TUID) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        _ = class_id;
+        return .not_implemented;
     }
 
-    fn setIoMode(thisInterface: ?*anyopaque, mode: c.Steinberg_Vst_IoMode) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn setIoMode(this_interface: *anyopaque, mode: vst3.IoMode) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = mode;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
     fn getBusCount(
-        thisInterface: ?*anyopaque,
-        @"type": c.Steinberg_Vst_MediaType,
-        dir: c.Steinberg_Vst_BusDirection,
-    ) callconv(plugin_api) c.Steinberg_int32 {
-        _ = thisInterface;
-        return @intFromBool(Gain.supportsBus(@"type", dir));
+        this_interface: *anyopaque,
+        media_type: vst3.MediaType,
+        dir: vst3.BusDirection,
+    ) callconv(plugin_api) i32 {
+        _ = this_interface;
+        return @intFromBool(Gain.supportsBus(media_type, dir));
     }
 
     fn getBusInfo(
-        thisInterface: ?*anyopaque,
-        @"type": c.Steinberg_Vst_MediaType,
-        dir: c.Steinberg_Vst_BusDirection,
-        index: c.Steinberg_int32,
-        bus: [*c]c.Steinberg_Vst_BusInfo,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        if (index != 0 or !Gain.supportsBus(@"type", dir)) return c.Steinberg_kInvalidArgument;
+        this_interface: *anyopaque,
+        media_type: vst3.MediaType,
+        dir: vst3.BusDirection,
+        index: i32,
+        bus: *vst3.BusInfo,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        if (index != 0 or !Gain.supportsBus(media_type, dir)) return .invalid_argument;
 
-        bus.* = std.mem.zeroes(c.Steinberg_Vst_BusInfo);
-        bus.*.mediaType = @"type";
-        bus.*.direction = dir;
-        bus.*.channelCount = 2;
-        bus.*.busType = c.Steinberg_Vst_BusTypes_kMain;
-        bus.*.flags = c.Steinberg_Vst_BusInfo_BusFlags_kDefaultActive;
-        copyAsciiZ(&bus.*.name, if (dir == c.Steinberg_Vst_BusDirections_kInput) "Stereo In" else "Stereo Out");
-        return c.Steinberg_kResultOk;
+        bus.* = std.mem.zeroes(vst3.BusInfo);
+        bus.media_type = media_type;
+        bus.direction = dir;
+        bus.channel_count = 2;
+        bus.bus_type = .main;
+        bus.flags = .{ .default_active = true };
+        copyAsciiZ(&bus.name, if (dir == .input) "Stereo In" else "Stereo Out");
+        return .result_ok;
     }
 
     fn getRoutingInfo(
-        thisInterface: ?*anyopaque,
-        inInfo: [*c]c.Steinberg_Vst_RoutingInfo,
-        outInfo: [*c]c.Steinberg_Vst_RoutingInfo,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        _ = inInfo;
-        _ = outInfo;
-        return c.Steinberg_kNotImplemented;
+        this_interface: *anyopaque,
+        in_info: *vst3.RoutingInfo,
+        out_info: *vst3.RoutingInfo,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        _ = in_info;
+        _ = out_info;
+        return .not_implemented;
     }
 
     fn activateBus(
-        thisInterface: ?*anyopaque,
-        @"type": c.Steinberg_Vst_MediaType,
-        dir: c.Steinberg_Vst_BusDirection,
-        index: c.Steinberg_int32,
-        state: c.Steinberg_TBool,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+        this_interface: *anyopaque,
+        media_type: vst3.MediaType,
+        dir: vst3.BusDirection,
+        index: i32,
+        state: vst3.TBool,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = state;
-        if (index != 0 or !Gain.supportsBus(@"type", dir)) return c.Steinberg_kInvalidArgument;
-        return c.Steinberg_kResultOk;
+        if (index != 0 or !Gain.supportsBus(media_type, dir)) return .invalid_argument;
+        return .result_ok;
     }
 
-    fn setActive(thisInterface: ?*anyopaque, state: c.Steinberg_TBool) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn setActive(this_interface: *anyopaque, state: vst3.TBool) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = state;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
-    fn setState(thisInterface: ?*anyopaque, state: [*c]c.Steinberg_IBStream) callconv(plugin_api) c.Steinberg_tresult {
+    fn setState(this_interface: *anyopaque, state: ?*vst3.IBStream) callconv(plugin_api) vst3.TResult {
+        const stream = state orelse return .invalid_argument;
         var normalized: f64 = undefined;
         var num_read: i32 = 0;
-        if (state.*.lpVtbl.*.read.?(state, &normalized, @sizeOf(f64), &num_read) != c.Steinberg_kResultOk or
-            num_read != @sizeOf(f64)) return c.Steinberg_kResultFalse;
+        if (stream.vtable.read(stream, &normalized, @sizeOf(f64), &num_read) != .result_ok or
+            num_read != @sizeOf(f64)) return .result_false;
 
-        const gain = f_unknown.owner(thisInterface);
+        const gain = f_unknown.owner(this_interface);
         gain.applied.store(normalized, .monotonic);
         gain.displayed = normalized;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
-    fn getState(thisInterface: ?*anyopaque, state: [*c]c.Steinberg_IBStream) callconv(plugin_api) c.Steinberg_tresult {
-        var normalized: f64 = f_unknown.owner(thisInterface).applied.load(.monotonic);
+    fn getState(this_interface: *anyopaque, state: ?*vst3.IBStream) callconv(plugin_api) vst3.TResult {
+        const stream = state orelse return .invalid_argument;
+        var normalized: f64 = f_unknown.owner(this_interface).applied.load(.monotonic);
         var num_written: i32 = 0;
-        if (state.*.lpVtbl.*.write.?(state, &normalized, @sizeOf(f64), &num_written) != c.Steinberg_kResultOk or
-            num_written != @sizeOf(f64)) return c.Steinberg_kResultFalse;
-        return c.Steinberg_kResultOk;
+        if (stream.vtable.write(stream, &normalized, @sizeOf(f64), &num_written) != .result_ok or
+            num_written != @sizeOf(f64)) return .result_false;
+        return .result_ok;
     }
 };
 
 const processor = struct {
     const f_unknown = Gain.FUnknownImpl("processor");
 
-    var vtable: c.Steinberg_Vst_IAudioProcessorVtbl = .{
+    const vtable: vst3.IAudioProcessor.VTable = .{
         .queryInterface = f_unknown.queryInterface,
         .addRef = f_unknown.addRef,
         .release = f_unknown.release,
@@ -367,115 +357,126 @@ const processor = struct {
     };
 
     fn setBusArrangements(
-        thisInterface: ?*anyopaque,
-        inputs: [*c]c.Steinberg_Vst_SpeakerArrangement,
-        numIns: c.Steinberg_int32,
-        outputs: [*c]c.Steinberg_Vst_SpeakerArrangement,
-        numOuts: c.Steinberg_int32,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        if (numIns != 1 or numOuts != 1) return c.Steinberg_kResultFalse;
+        this_interface: *anyopaque,
+        inputs: ?[*]vst3.SpeakerArrangement,
+        num_ins: i32,
+        outputs: ?[*]vst3.SpeakerArrangement,
+        num_outs: i32,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        if (num_ins != 1 or num_outs != 1) return .result_false;
 
-        return if (inputs[0] == c.Steinberg_Vst_SpeakerArr_kStereo and outputs[0] == c.Steinberg_Vst_SpeakerArr_kStereo)
-            c.Steinberg_kResultOk
+        const ins = inputs orelse return .invalid_argument;
+        const outs = outputs orelse return .invalid_argument;
+        return if (ins[0] == vst3.speaker_arr.stereo and outs[0] == vst3.speaker_arr.stereo)
+            .result_ok
         else
-            c.Steinberg_kResultFalse;
+            .result_false;
     }
 
     fn getBusArrangement(
-        thisInterface: ?*anyopaque,
-        dir: c.Steinberg_Vst_BusDirection,
-        index: c.Steinberg_int32,
-        arr: [*c]c.Steinberg_Vst_SpeakerArrangement,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        if (index != 0 or !Gain.supportsBus(c.Steinberg_Vst_MediaTypes_kAudio, dir))
-            return c.Steinberg_kInvalidArgument;
+        this_interface: *anyopaque,
+        dir: vst3.BusDirection,
+        index: i32,
+        arr: *vst3.SpeakerArrangement,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        if (index != 0 or !Gain.supportsBus(.audio, dir))
+            return .invalid_argument;
 
-        arr.* = c.Steinberg_Vst_SpeakerArr_kStereo;
-        return c.Steinberg_kResultOk;
+        arr.* = vst3.speaker_arr.stereo;
+        return .result_ok;
     }
 
     fn canProcessSampleSize(
-        thisInterface: ?*anyopaque,
-        symbolicSampleSize: c.Steinberg_int32,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        return if (symbolicSampleSize == c.Steinberg_Vst_SymbolicSampleSizes_kSample32)
-            c.Steinberg_kResultOk
+        this_interface: *anyopaque,
+        symbolic_sample_size: vst3.SymbolicSampleSizes,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        return if (symbolic_sample_size == .sample32)
+            .result_ok
         else
-            c.Steinberg_kResultFalse;
+            .result_false;
     }
 
-    fn getLatencySamples(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_uint32 {
-        _ = thisInterface;
+    fn getLatencySamples(this_interface: *anyopaque) callconv(plugin_api) u32 {
+        _ = this_interface;
         return 0;
     }
 
     fn setupProcessing(
-        thisInterface: ?*anyopaque,
-        setup: [*c]c.Steinberg_Vst_ProcessSetup,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        return canProcessSampleSize(thisInterface, setup.*.symbolicSampleSize);
+        this_interface: *anyopaque,
+        setup: *vst3.ProcessSetup,
+    ) callconv(plugin_api) vst3.TResult {
+        return canProcessSampleSize(this_interface, setup.symbolic_sample_size);
     }
 
-    fn setProcessing(thisInterface: ?*anyopaque, state: c.Steinberg_TBool) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn setProcessing(this_interface: *anyopaque, state: vst3.TBool) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = state;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
-    fn process(thisInterface: ?*anyopaque, data: [*c]c.Steinberg_Vst_ProcessData) callconv(plugin_api) c.Steinberg_tresult {
-        const gain = f_unknown.owner(thisInterface);
-        if (lastGainValue(data.*.inputParameterChanges)) |normalized| {
+    fn process(this_interface: *anyopaque, data: *vst3.ProcessData) callconv(plugin_api) vst3.TResult {
+        const gain = f_unknown.owner(this_interface);
+        if (lastGainValue(data.input_parameter_changes)) |normalized| {
             gain.applied.store(normalized, .monotonic);
         }
 
-        if (data.*.numSamples == 0 or data.*.numInputs == 0 or data.*.numOutputs == 0) return c.Steinberg_kResultOk;
-        const input = &data.*.inputs[0];
-        const output = &data.*.outputs[0];
-        if (input.numChannels != 2 or output.numChannels != 2) return c.Steinberg_kResultOk;
+        if (data.num_samples <= 0 or data.num_inputs <= 0 or data.num_outputs <= 0) return .result_ok;
+        if (data.symbolic_sample_size != .sample32) return .result_false;
+        const inputs = data.inputs orelse return .invalid_argument;
+        const outputs = data.outputs orelse return .invalid_argument;
+        const input = &inputs[0];
+        const output = &outputs[0];
+        if (input.num_channels != 2 or output.num_channels != 2) return .result_ok;
 
         const amplitude = gain_parameter.toAmplitude(gain.applied.load(.monotonic));
-        const num_samples: usize = @intCast(data.*.numSamples);
-        const ins = input.unnamed_0.Steinberg_Vst_AudioBusBuffers_channelBuffers32;
-        const outs = output.unnamed_0.Steinberg_Vst_AudioBusBuffers_channelBuffers32;
+        const num_samples: usize = @intCast(data.num_samples);
+        const ins = input.channel_buffers.@"32" orelse return .invalid_argument;
+        const outs = output.channel_buffers.@"32" orelse return .invalid_argument;
+        output.silence_flags = input.silence_flags;
         for (0..2) |ch| {
-            for (outs[ch][0..num_samples], ins[ch][0..num_samples]) |*out, in| out.* = in * amplitude;
+            const out = outs[ch] orelse continue;
+            if (ins[ch]) |in| {
+                for (out[0..num_samples], in[0..num_samples]) |*dst, src| dst.* = src * amplitude;
+            } else {
+                @memset(out[0..num_samples], 0);
+                output.silence_flags |= @as(u64, 1) << @intCast(ch);
+            }
         }
-        output.silenceFlags = input.silenceFlags;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
-    fn lastGainValue(changes: [*c]c.Steinberg_Vst_IParameterChanges) ?f64 {
-        if (changes == null) return null;
+    fn lastGainValue(input_changes: ?*vst3.IParameterChanges) ?f64 {
+        const changes = input_changes orelse return null;
 
-        const count = changes.*.lpVtbl.*.getParameterCount.?(changes);
+        const count = changes.vtable.getParameterCount(changes);
         var i: i32 = 0;
         while (i < count) : (i += 1) {
-            const queue = changes.*.lpVtbl.*.getParameterData.?(changes, i) orelse continue;
-            if (queue.*.lpVtbl.*.getParameterId.?(queue) != gain_parameter.id) continue;
+            const queue = changes.vtable.getParameterData(changes, i) orelse continue;
+            if (queue.vtable.getParameterId(queue) != gain_parameter.id) continue;
 
-            const points = queue.*.lpVtbl.*.getPointCount.?(queue);
+            const points = queue.vtable.getPointCount(queue);
             if (points <= 0) return null;
             var offset: i32 = 0;
             var value: f64 = 0;
-            if (queue.*.lpVtbl.*.getPoint.?(queue, points - 1, &offset, &value) != c.Steinberg_kResultOk) return null;
+            if (queue.vtable.getPoint(queue, points - 1, &offset, &value) != .result_ok) return null;
             return value;
         }
         return null;
     }
 
-    fn getTailSamples(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_uint32 {
-        _ = thisInterface;
-        return 0;
+    fn getTailSamples(this_interface: *anyopaque) callconv(plugin_api) u32 {
+        _ = this_interface;
+        return vst3.no_tail;
     }
 };
 
 const process_context_requirements = struct {
     const f_unknown = Gain.FUnknownImpl("process_context_requirements");
 
-    var vtable: c.Steinberg_Vst_IProcessContextRequirementsVtbl = .{
+    const vtable: vst3.IProcessContextRequirements.VTable = .{
         .queryInterface = f_unknown.queryInterface,
         .addRef = f_unknown.addRef,
         .release = f_unknown.release,
@@ -483,16 +484,16 @@ const process_context_requirements = struct {
         .getProcessContextRequirements = getProcessContextRequirements,
     };
 
-    fn getProcessContextRequirements(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_uint32 {
-        _ = thisInterface;
-        return 0;
+    fn getProcessContextRequirements(this_interface: *anyopaque) callconv(plugin_api) vst3.IProcessContextRequirements.Flags {
+        _ = this_interface;
+        return .{};
     }
 };
 
 const controller = struct {
     const f_unknown = Gain.FUnknownImpl("controller");
 
-    var vtable: c.Steinberg_Vst_IEditControllerVtbl = .{
+    const vtable: vst3.IEditController.VTable = .{
         .queryInterface = f_unknown.queryInterface,
         .addRef = f_unknown.addRef,
         .release = f_unknown.release,
@@ -515,138 +516,139 @@ const controller = struct {
         .createView = createView,
     };
 
-    fn setComponentState(thisInterface: ?*anyopaque, state: [*c]c.Steinberg_IBStream) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn setComponentState(this_interface: *anyopaque, state: ?*vst3.IBStream) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = state;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
-    fn setState(thisInterface: ?*anyopaque, state: [*c]c.Steinberg_IBStream) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn setState(this_interface: *anyopaque, state: ?*vst3.IBStream) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = state;
-        return c.Steinberg_kNotImplemented;
+        return .not_implemented;
     }
 
-    fn getState(thisInterface: ?*anyopaque, state: [*c]c.Steinberg_IBStream) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn getState(this_interface: *anyopaque, state: ?*vst3.IBStream) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = state;
-        return c.Steinberg_kNotImplemented;
+        return .not_implemented;
     }
 
-    fn getParameterCount(thisInterface: ?*anyopaque) callconv(plugin_api) c.Steinberg_int32 {
-        _ = thisInterface;
+    fn getParameterCount(this_interface: *anyopaque) callconv(plugin_api) i32 {
+        _ = this_interface;
         return 1;
     }
 
     fn getParameterInfo(
-        thisInterface: ?*anyopaque,
-        paramIndex: c.Steinberg_int32,
-        info: [*c]c.Steinberg_Vst_ParameterInfo,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
-        if (paramIndex != 0) return c.Steinberg_kInvalidArgument;
+        this_interface: *anyopaque,
+        param_index: i32,
+        info: *vst3.ParameterInfo,
+    ) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
+        if (param_index != 0) return .invalid_argument;
 
-        info.* = std.mem.zeroes(c.Steinberg_Vst_ParameterInfo);
-        info.*.id = gain_parameter.id;
-        copyAsciiZ(&info.*.title, "Gain");
-        copyAsciiZ(&info.*.shortTitle, "Gain");
-        copyAsciiZ(&info.*.units, gain_parameter.unit);
-        info.*.defaultNormalizedValue = gain_parameter.default_normalized;
-        info.*.flags = c.Steinberg_Vst_ParameterInfo_ParameterFlags_kCanAutomate;
-        return c.Steinberg_kResultOk;
+        info.* = std.mem.zeroes(vst3.ParameterInfo);
+        info.id = gain_parameter.id;
+        copyAsciiZ(&info.title, "Gain");
+        copyAsciiZ(&info.short_title, "Gain");
+        copyAsciiZ(&info.units, gain_parameter.unit);
+        info.default_normalized_value = gain_parameter.default_normalized;
+        info.flags = .{ .can_automate = true };
+        return .result_ok;
     }
 
     fn getParamStringByValue(
-        thisInterface: ?*anyopaque,
-        id: c.Steinberg_Vst_ParamID,
-        valueNormalized: c.Steinberg_Vst_ParamValue,
-        string: [*c]c.Steinberg_Vst_TChar,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        if (id != gain_parameter.id) return c.Steinberg_kInvalidArgument;
+        this_interface: *anyopaque,
+        id: vst3.ParamID,
+        value_normalized: vst3.ParamValue,
+        string: *vst3.String128,
+    ) callconv(plugin_api) vst3.TResult {
+        if (id != gain_parameter.id) return .invalid_argument;
 
         var buf: [32]u8 = undefined;
-        const db = normalizedParamToPlain(thisInterface, id, valueNormalized);
+        const db = normalizedParamToPlain(this_interface, id, value_normalized);
         const display_db = if (@abs(db) < 0.05) 0.0 else db;
-        const text = std.fmt.bufPrint(&buf, "{d:.1}", .{display_db}) catch return c.Steinberg_kInvalidArgument;
-        copyAsciiZ(string[0..128], text);
-        return c.Steinberg_kResultOk;
+        const text = std.fmt.bufPrint(&buf, "{d:.1}", .{display_db}) catch return .invalid_argument;
+        copyAsciiZ(string, text);
+        return .result_ok;
     }
 
     fn getParamValueByString(
-        thisInterface: ?*anyopaque,
-        id: c.Steinberg_Vst_ParamID,
-        string: [*c]c.Steinberg_Vst_TChar,
-        valueNormalized: [*c]c.Steinberg_Vst_ParamValue,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        if (id != gain_parameter.id) return c.Steinberg_kInvalidArgument;
+        this_interface: *anyopaque,
+        id: vst3.ParamID,
+        string: ?[*:0]vst3.TChar,
+        value_normalized: *vst3.ParamValue,
+    ) callconv(plugin_api) vst3.TResult {
+        if (id != gain_parameter.id) return .invalid_argument;
 
+        const chars = string orelse return .invalid_argument;
         var buf: [128]u8 = undefined;
         var len: usize = 0;
-        while (len < buf.len and string[len] != 0) : (len += 1) {
-            if (string[len] < 0 or string[len] > 127) return c.Steinberg_kInvalidArgument;
-            buf[len] = @intCast(string[len]);
+        while (len < buf.len and chars[len] != 0) : (len += 1) {
+            if (chars[len] > 127) return .invalid_argument;
+            buf[len] = @intCast(chars[len]);
         }
-        if (len == buf.len) return c.Steinberg_kInvalidArgument;
+        if (len == buf.len) return .invalid_argument;
 
         var text = std.mem.trim(u8, buf[0..len], &std.ascii.whitespace);
         if (std.mem.cutSuffix(u8, text, gain_parameter.unit)) |number| {
             text = std.mem.trimEnd(u8, number, &std.ascii.whitespace);
         }
 
-        const db = std.fmt.parseFloat(f64, text) catch return c.Steinberg_kInvalidArgument;
-        if (!(db >= gain_parameter.min_db and db <= gain_parameter.max_db)) return c.Steinberg_kInvalidArgument;
+        const db = std.fmt.parseFloat(f64, text) catch return .invalid_argument;
+        if (!(db >= gain_parameter.min_db and db <= gain_parameter.max_db)) return .invalid_argument;
 
-        valueNormalized.* = plainParamToNormalized(thisInterface, id, db);
-        return c.Steinberg_kResultOk;
+        value_normalized.* = plainParamToNormalized(this_interface, id, db);
+        return .result_ok;
     }
 
     fn normalizedParamToPlain(
-        thisInterface: ?*anyopaque,
-        id: c.Steinberg_Vst_ParamID,
-        valueNormalized: c.Steinberg_Vst_ParamValue,
-    ) callconv(plugin_api) c.Steinberg_Vst_ParamValue {
-        _ = thisInterface;
-        return if (id == gain_parameter.id) gain_parameter.toDb(valueNormalized) else 0;
+        this_interface: *anyopaque,
+        id: vst3.ParamID,
+        value_normalized: vst3.ParamValue,
+    ) callconv(plugin_api) vst3.ParamValue {
+        _ = this_interface;
+        return if (id == gain_parameter.id) gain_parameter.toDb(value_normalized) else 0;
     }
 
     fn plainParamToNormalized(
-        thisInterface: ?*anyopaque,
-        id: c.Steinberg_Vst_ParamID,
-        plainValue: c.Steinberg_Vst_ParamValue,
-    ) callconv(plugin_api) c.Steinberg_Vst_ParamValue {
-        _ = thisInterface;
-        return if (id == gain_parameter.id) gain_parameter.fromDb(plainValue) else 0;
+        this_interface: *anyopaque,
+        id: vst3.ParamID,
+        plain_value: vst3.ParamValue,
+    ) callconv(plugin_api) vst3.ParamValue {
+        _ = this_interface;
+        return if (id == gain_parameter.id) gain_parameter.fromDb(plain_value) else 0;
     }
 
-    fn getParamNormalized(thisInterface: ?*anyopaque, id: c.Steinberg_Vst_ParamID) callconv(plugin_api) c.Steinberg_Vst_ParamValue {
-        return if (id == gain_parameter.id) f_unknown.owner(thisInterface).displayed else 0;
+    fn getParamNormalized(this_interface: *anyopaque, id: vst3.ParamID) callconv(plugin_api) vst3.ParamValue {
+        return if (id == gain_parameter.id) f_unknown.owner(this_interface).displayed else 0;
     }
 
     fn setParamNormalized(
-        thisInterface: ?*anyopaque,
-        id: c.Steinberg_Vst_ParamID,
-        value: c.Steinberg_Vst_ParamValue,
-    ) callconv(plugin_api) c.Steinberg_tresult {
-        if (id != gain_parameter.id) return c.Steinberg_kInvalidArgument;
-        f_unknown.owner(thisInterface).displayed = value;
-        return c.Steinberg_kResultOk;
+        this_interface: *anyopaque,
+        id: vst3.ParamID,
+        value: vst3.ParamValue,
+    ) callconv(plugin_api) vst3.TResult {
+        if (id != gain_parameter.id) return .invalid_argument;
+        f_unknown.owner(this_interface).displayed = value;
+        return .result_ok;
     }
 
-    fn setComponentHandler(thisInterface: ?*anyopaque, handler: [*c]c.Steinberg_Vst_IComponentHandler) callconv(plugin_api) c.Steinberg_tresult {
-        _ = thisInterface;
+    fn setComponentHandler(this_interface: *anyopaque, handler: ?*vst3.IComponentHandler) callconv(plugin_api) vst3.TResult {
+        _ = this_interface;
         _ = handler;
-        return c.Steinberg_kResultOk;
+        return .result_ok;
     }
 
-    fn createView(thisInterface: ?*anyopaque, name: c.Steinberg_FIDString) callconv(plugin_api) [*c]c.Steinberg_IPlugView {
-        _ = thisInterface;
+    fn createView(this_interface: *anyopaque, name: ?vst3.FIDString) callconv(plugin_api) ?*vst3.IPlugView {
+        _ = this_interface;
         _ = name;
         return null;
     }
 };
 
-fn matches(actual: [*c]const c_char, expected: *const c.Steinberg_TUID) bool {
-    return std.mem.eql(c_char, actual[0..expected.len], expected);
+fn matches(actual: *const vst3.TUID, expected: *const vst3.TUID) bool {
+    return std.mem.eql(u8, actual, expected);
 }
 
 fn copyAsciiZ(dest: anytype, text: []const u8) void {

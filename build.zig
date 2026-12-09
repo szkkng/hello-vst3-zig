@@ -1,5 +1,4 @@
 const std = @import("std");
-const Translator = @import("translate_c").Translator;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -15,13 +14,8 @@ pub fn build(b: *std.Build) void {
         .linkage = .dynamic,
     });
 
-    const translate_c = b.dependency("translate_c", .{});
-    const t: Translator = .init(translate_c, .{
-        .c_source_file = b.dependency("vst3_c_api", .{}).path("vst3_c_api.h"),
-        .target = target,
-        .optimize = optimize,
-    });
-    plugin.root_module.addImport("vst3", t.mod);
+    const vst3 = b.dependency("vst3_zig", .{});
+    plugin.root_module.addImport("vst3_zig", vst3.module("vst3_zig"));
 
     const os = target.result.os.tag;
     const arch = target.result.cpu.arch;

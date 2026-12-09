@@ -4,13 +4,9 @@
     .fingerprint = 0xeb1e7cfec497e92d, // Changing this has security and trust implications.
     .minimum_zig_version = "0.18.0-dev.1005+75d48dfff",
     .dependencies = .{
-        .translate_c = .{
-            .url = "git+https://codeberg.org/ziglang/translate-c#3dd1d5ea3ac6d1d39ca1f97e524d9144a3d982c9",
-            .hash = "translate_c-0.1.0-dev-Q_BUWltmBwBLJ6QU2V5RjEPV-mQbtNsdki0VrSZv-6OD",
-        },
-        .vst3_c_api = .{
-            .url = "git+https://github.com/steinbergmedia/vst3_c_api#93a116f7c6c52a317ec3aaee9b13789068b5234e",
-            .hash = "N-V-__8AAEHCAwAxYjXA-vPZ7iVZWZBVcSgvsw9_Ej1KeS0v",
+        .vst3_zig = .{
+            .url = "git+https://github.com/szkkng/vst3-zig#061749b06c785f8997af6f8f53dd90d8d7b2203b",
+            .hash = "vst3_zig-0.0.0-5sYNCxKaAQCSvgkXks_MTP3leQ7RySV2Aa-j06nogGJc",
         },
     },
     .paths = .{
