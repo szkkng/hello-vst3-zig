@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.18.0-dev.1005+75d48dfff",
     .dependencies = .{
         .vst3_zig = .{
-            .url = "git+https://github.com/szkkng/vst3-zig#3dea00c43494b51c0620cd5cb9420eb78a19ae4a",
-            .hash = "vst3_zig-0.0.0-5sYNC75qAgCzYhp6fbECQR6cpJfepipfeDTqmS2fjjyW",
+            .url = "git+https://github.com/szkkng/vst3-zig#dfca2ac8d4c0fde7dfb28a493ea1192a60890f74",
+            .hash = "vst3_zig-0.0.0-5sYNCx1qAgBvoHMtnGPkD3o3S6fCjJDT0t3wh3dEhBlU",
         },
     },
     .paths = .{
