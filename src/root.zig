@@ -43,9 +43,9 @@ const factory = struct {
     ) callconv(plugin_api) vst3.TResult {
         obj.* = null;
 
-        if (!matches(iid, &vst3.FUnknown.iid) and
-            !matches(iid, &vst3.IPluginFactory.iid) and
-            !matches(iid, &vst3.IPluginFactory2.iid)) return .no_interface;
+        if (!std.mem.eql(u8, iid, &vst3.FUnknown.iid) and
+            !std.mem.eql(u8, iid, &vst3.IPluginFactory.iid) and
+            !std.mem.eql(u8, iid, &vst3.IPluginFactory2.iid)) return .no_interface;
 
         obj.* = this_interface;
         _ = addRef(this_interface);
@@ -121,7 +121,7 @@ const factory = struct {
     ) callconv(plugin_api) vst3.TResult {
         _ = this_interface;
         obj.* = null;
-        if (!matches(cid, &gain_cid)) return .no_interface;
+        if (!std.mem.eql(u8, cid, &gain_cid)) return .no_interface;
 
         const gain = std.heap.page_allocator.create(Gain) catch return .out_of_memory;
         gain.* = .{};
@@ -177,15 +177,15 @@ const Gain = struct {
                 obj: *?*anyopaque,
             ) callconv(plugin_api) vst3.TResult {
                 const gain = owner(this_interface);
-                obj.* = if (matches(iid, &vst3.FUnknown.iid) or
-                    matches(iid, &vst3.IPluginBase.iid) or
-                    matches(iid, &vst3.IComponent.iid))
+                obj.* = if (std.mem.eql(u8, iid, &vst3.FUnknown.iid) or
+                    std.mem.eql(u8, iid, &vst3.IPluginBase.iid) or
+                    std.mem.eql(u8, iid, &vst3.IComponent.iid))
                     &gain.component
-                else if (matches(iid, &vst3.IAudioProcessor.iid))
+                else if (std.mem.eql(u8, iid, &vst3.IAudioProcessor.iid))
                     &gain.processor
-                else if (matches(iid, &vst3.IEditController.iid))
+                else if (std.mem.eql(u8, iid, &vst3.IEditController.iid))
                     &gain.controller
-                else if (matches(iid, &vst3.IProcessContextRequirements.iid))
+                else if (std.mem.eql(u8, iid, &vst3.IProcessContextRequirements.iid))
                     &gain.process_context_requirements
                 else
                     null;
@@ -646,10 +646,6 @@ const controller = struct {
         return null;
     }
 };
-
-fn matches(actual: *const vst3.TUID, expected: *const vst3.TUID) bool {
-    return std.mem.eql(u8, actual, expected);
-}
 
 fn copyAsciiZ(dest: anytype, text: []const u8) void {
     const n = @min(dest.len - 1, text.len);
