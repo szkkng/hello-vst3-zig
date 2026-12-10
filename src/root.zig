@@ -649,6 +649,6 @@ const controller = struct {
 
 fn copyAsciiZ(dest: anytype, text: []const u8) void {
     const n = @min(dest.len - 1, text.len);
-    for (dest[0..n], text[0..n]) |*unit, byte| unit.* = @intCast(byte);
+    for (dest[0..n], text[0..n]) |*unit, byte| unit.* = byte;
     dest[n] = 0;
 }
